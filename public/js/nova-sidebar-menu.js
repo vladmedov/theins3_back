@@ -1,5 +1,6 @@
 /**
- * Nova: навигация — логотип в шапке → внешний сайт (новое окно); логотип в выезжающем меню — без действия.
+ * Nova: навигация — логотип в шапке → dashboard-preview (редирект на сайт с dashboard_code);
+ * логотип в выезжающем меню — без действия.
  * Логотип шапки: capture + stopPropagation, чтобы Inertia Link не перехватывал клик.
  */
 
@@ -50,10 +51,10 @@
 })();
 
 (function () {
-    function frontendUrl() {
+    function dashboardPreviewUrl() {
         try {
             if (window.Nova && typeof window.Nova.config === 'function') {
-                var u = window.Nova.config('frontendPublicUrl');
+                var u = window.Nova.config('dashboardPreviewUrl');
                 if (u != null && String(u).trim() !== '') {
                     return String(u).trim();
                 }
@@ -101,7 +102,7 @@
             e.stopImmediatePropagation();
             return;
         }
-        var u = frontendUrl();
+        var u = dashboardPreviewUrl();
         if (!u) {
             return;
         }
@@ -117,7 +118,7 @@
     document.addEventListener('click', onLogoClickCapture, true);
 
     function syncLogoHref() {
-        var url = frontendUrl();
+        var url = dashboardPreviewUrl();
         if (!url) {
             return;
         }
