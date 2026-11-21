@@ -37,8 +37,8 @@ class ImageGallery extends Field
         return array_merge(parent::jsonSerialize(), [
             'storageUrl' => Storage::disk($disk)->url(''),
             'storageDisk' => $disk,
-            'acceptedTypes' => $this->meta['acceptedTypes'] ?? ImageFormatPolicy::acceptAttribute(),
-            'acceptedExtensions' => $this->meta['acceptedExtensions'] ?? ImageFormatPolicy::acceptedExtensions(),
+            'acceptedTypes' => $this->meta['acceptedTypes'] ?? ImageFormatPolicy::galleryAcceptAttribute(),
+            'acceptedExtensions' => $this->meta['acceptedExtensions'] ?? ImageFormatPolicy::galleryAcceptedExtensions(),
         ]);
     }
 }

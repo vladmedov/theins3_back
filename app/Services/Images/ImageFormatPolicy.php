@@ -5,6 +5,7 @@ namespace App\Services\Images;
 final class ImageFormatPolicy
 {
     public const ACCEPTED_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'avif'];
+    public const GALLERY_EXTRA_EXTENSIONS = ['gif'];
     public const CONVERT_FROM = ['webp', 'avif'];
     public const DISPLAY_EXTENSION = 'jpg';
     public const JPEG_QUALITY = 90;
@@ -40,6 +41,46 @@ final class ImageFormatPolicy
     public static function acceptedExtensions(): array
     {
         return self::ACCEPTED_EXTENSIONS;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function galleryAcceptedExtensions(): array
+    {
+        return array_values(array_merge(self::ACCEPTED_EXTENSIONS, self::GALLERY_EXTRA_EXTENSIONS));
+    }
+
+    public static function galleryAcceptAttribute(): string
+    {
+        return '.'.implode(',.', self::galleryAcceptedExtensions());
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function galleryValidationRules(?int $maxKilobytes = null): array
+    {
+        $max = $maxKilobytes ?? self::MAX_KILOBYTES;
+
+        return [
+            'mimes:'.implode(',', self::galleryAcceptedExtensions()),
+            'max:'.$max,
+        ];
+    }
+
+    public static function isGalleryAccepted(?string $extensionOrPath): bool
+    {
+        $ext = self::normalizeExtension($extensionOrPath);
+
+        return $ext !== null && in_array($ext, self::galleryAcceptedExtensions(), true);
+    }
+
+    public static function skipsDisplayRendition(?string $extensionOrPath): bool
+    {
+        $ext = self::normalizeExtension($extensionOrPath);
+
+        return $ext !== null && in_array($ext, self::GALLERY_EXTRA_EXTENSIONS, true);
     }
 
     public static function needsConversion(?string $extensionOrPath): bool

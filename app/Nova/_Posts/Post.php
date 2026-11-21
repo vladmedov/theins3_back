@@ -541,8 +541,8 @@ abstract class Post extends Resource
                         ->storageDisk($localeDisk)
                         ->withMeta([
                             'imageType' => ImageType::ContentImage->value,
-                            'acceptedTypes' => ImageFormatPolicy::acceptAttribute(),
-                            'acceptedExtensions' => ImageFormatPolicy::acceptedExtensions(),
+                            'acceptedTypes' => ImageFormatPolicy::galleryAcceptAttribute(),
+                            'acceptedExtensions' => ImageFormatPolicy::galleryAcceptedExtensions(),
                         ])
                         ->fullWidth()
                         ->stacked()

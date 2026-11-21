@@ -26,7 +26,7 @@ final class ImageIngestService
         string|int $id,
         ?array $crop = null,
     ): StoredImage {
-        $this->assertDecodable($file);
+        $this->assertDecodable($file, $type);
 
         $disk = ImageStorageLayout::disk($languageCode);
         $dir = ImageStorageLayout::directory($id, $type, ImageVariant::Original);
@@ -78,8 +78,8 @@ final class ImageIngestService
         string $languageCode,
         ?array $crop = null,
     ): ?string {
-        $needsDisplay = $type->alwaysNeedsDisplay()
-            || ImageFormatPolicy::needsConversion($originalPath);
+        $needsDisplay = ($type->alwaysNeedsDisplay() || ImageFormatPolicy::needsConversion($originalPath))
+            && ! ImageFormatPolicy::skipsDisplayRendition($originalPath);
 
         if (! $needsDisplay) {
             return null;
@@ -102,10 +102,14 @@ final class ImageIngestService
         return $displayRelative;
     }
 
-    private function assertDecodable(UploadedFile $file): void
+    private function assertDecodable(UploadedFile $file, ImageType $type): void
     {
         $ext = ImageFormatPolicy::normalizeExtension($file->getClientOriginalExtension() ?: $file->extension());
-        if ($ext === null || ! ImageFormatPolicy::isAccepted($ext)) {
+        $allowed = match ($type) {
+            ImageType::ContentImage, ImageType::OnlineImage => ImageFormatPolicy::isGalleryAccepted($ext),
+            default => ImageFormatPolicy::isAccepted($ext),
+        };
+        if ($ext === null || ! $allowed) {
             throw ValidationException::withMessages([
                 'file' => __('Unsupported image format.'),
             ]);

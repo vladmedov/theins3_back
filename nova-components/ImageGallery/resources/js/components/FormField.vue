@@ -271,7 +271,7 @@ export default {
         if (!f) return false;
         const fromMeta = Array.isArray(this.field?.acceptedExtensions)
           ? this.field.acceptedExtensions
-          : ["jpeg", "jpg", "png", "webp", "avif"];
+          : ["jpeg", "jpg", "png", "webp", "avif", "gif"];
         const allowed = fromMeta
           .map((ext) => String(ext).toLowerCase().replace(/^\./, ""))
           .join("|");

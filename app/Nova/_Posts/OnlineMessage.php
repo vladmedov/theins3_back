@@ -184,8 +184,8 @@ class OnlineMessage extends Resource
                     ->storageDisk($localeDisk)
                     ->withMeta([
                         'imageType' => ImageType::OnlineImage->value,
-                        'acceptedTypes' => ImageFormatPolicy::acceptAttribute(),
-                        'acceptedExtensions' => ImageFormatPolicy::acceptedExtensions(),
+                        'acceptedTypes' => ImageFormatPolicy::galleryAcceptAttribute(),
+                        'acceptedExtensions' => ImageFormatPolicy::galleryAcceptedExtensions(),
                     ])
                     ->onlyOnForms()
                     ->fullWidth()

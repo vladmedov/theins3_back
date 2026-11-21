@@ -7,7 +7,7 @@ use Illuminate\Http\Request;
 
 Route::post('/upload-image', function (Request $request) {
     $request->validate([
-        'file' => ['required', ...ImageFormatPolicy::validationRules()],
+        'file' => ['required', ...ImageFormatPolicy::galleryValidationRules()],
         'storage_disk' => 'required|string|in:ru_public,en_public',
         'image_type' => 'nullable|string|in:content_image,online_image',
     ]);
