@@ -1,4 +1,9 @@
 import ButtonView from '@ckeditor/ckeditor5-ui/src/button/buttonview'
+import {
+    collectPreservedInlineAttributes,
+    selectedPlainText,
+    stripDisallowedInlineAttributes,
+} from './preserveInlineFormatting'
 
 export default class TerminPicker {
     constructor(editor) {
@@ -262,16 +267,32 @@ export default class TerminPicker {
         this.model.change(writer => {
             const selection = this.model.document.selection
             const range = selection.getFirstRange()
+            const terminId = String(id)
 
             if (selection.hasAttribute('terminHintHtml')) {
                 writer.removeAttribute('terminHintHtml', range)
             }
 
+            const currentText = selectedPlainText(range)
+            const textUnchanged = !range.isCollapsed && currentText.trim() === text
+
+            // Same visible text: keep existing inline nodes (incl. mixed bold/italic).
+            if (textUnchanged) {
+                writer.setAttribute('terminId', terminId, range)
+                stripDisallowedInlineAttributes(writer, range)
+                return
+            }
+
+            const preserved = collectPreservedInlineAttributes(selection, range)
+
             if (!range.isCollapsed) {
                 writer.remove(range)
             }
 
-            const textNode = writer.createText(text, { terminId: String(id) })
+            const textNode = writer.createText(text, {
+                ...preserved,
+                terminId,
+            })
             this.model.insertContent(textNode)
         })
     }

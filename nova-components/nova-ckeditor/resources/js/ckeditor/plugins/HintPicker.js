@@ -1,4 +1,9 @@
 import ButtonView from '@ckeditor/ckeditor5-ui/src/button/buttonview'
+import {
+    collectPreservedInlineAttributes,
+    selectedPlainText,
+    stripDisallowedInlineAttributes,
+} from './preserveInlineFormatting'
 
 function utf8ToBase64(str) {
     return btoa(unescape(encodeURIComponent(str)))
@@ -279,17 +284,31 @@ export default class HintPicker {
 
             const selection = this.model.document.selection
             const range = selection.getFirstRange()
+            const hintAttrs = { terminHintHtml: descriptionHtml || '' }
 
             if (selection.hasAttribute('terminId')) {
                 writer.removeAttribute('terminId', range)
             }
+
+            const currentText = selectedPlainText(range)
+            const textUnchanged = !range.isCollapsed && currentText.trim() === text
+
+            // Same visible text: keep existing inline nodes (incl. mixed bold/italic).
+            if (textUnchanged) {
+                writer.setAttribute('terminHintHtml', hintAttrs.terminHintHtml, range)
+                stripDisallowedInlineAttributes(writer, range)
+                return
+            }
+
+            const preserved = collectPreservedInlineAttributes(selection, range)
 
             if (!range.isCollapsed) {
                 writer.remove(range)
             }
 
             const textNode = writer.createText(text, {
-                terminHintHtml: descriptionHtml || '',
+                ...preserved,
+                ...hintAttrs,
             })
             this.model.insertContent(textNode)
         })
