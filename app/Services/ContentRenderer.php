@@ -471,11 +471,12 @@ class ContentRenderer
 
     public static function getAuthorName(Post $post): string
     {
-        if ($post->columnist) {
-            return $post->columnist->full_name;
+        $columnist = $post->visibleColumnist();
+        if ($columnist) {
+            return $columnist->full_name;
         }
 
-        $authors = $post->authors;
+        $authors = $post->visibleAuthors();
         if ($authors->isNotEmpty()) {
             return $authors->pluck('full_name')->implode(', ');
         }
