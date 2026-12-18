@@ -53,7 +53,7 @@ class PostResource extends JsonResource
         }, []) : [])
         + ($this->shouldShowAuthors() ? $this->whenLoaded('authors', function () use ($request) {
             return ['authors' => (AuthorResource::collection(
-                $this->authors->filter(fn($author) => !in_array($this->type, $author->post_types_with_hidden_author_name) || $this->author_visibility === 'force_shown')
+                $this->authors->filter(fn($author) => !in_array($this->type, $author->post_types_with_hidden_author_name ?? [], true) || $this->author_visibility === 'force_shown')
             ))->toArray($request)];
         }, []) : [])
         + ($this->inList ? [] : [
@@ -174,7 +174,7 @@ class PostResource extends JsonResource
             return false;
         }
 
-        if (in_array($this->type, $this->columnist->post_types_with_hidden_author_name) && $this->author_visibility !== 'force_shown') {
+        if (in_array($this->type, $this->columnist->post_types_with_hidden_author_name ?? [], true) && $this->author_visibility !== 'force_shown') {
             return false;
         }
 

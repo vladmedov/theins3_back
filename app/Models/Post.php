@@ -735,10 +735,7 @@ class Post extends Model { //implements HasMedia {
         return ContentRenderer::extractPlainTextFromContentBlocks($content);
     }
 
-    /**
-     * Авторы, чьи ФИО допустимо искать так же, как они показываются в API (PostResource).
-     */
-    private function authorsForSearchIndex(): \Illuminate\Support\Collection
+    public function visibleAuthors(): \Illuminate\Support\Collection
     {
         if (!$this->shouldExposeAuthorsInPublication()) {
             return collect();
@@ -747,16 +744,22 @@ class Post extends Model { //implements HasMedia {
         return $this->authors->filter(
             fn (Author $author) => !in_array($this->type, $author->post_types_with_hidden_author_name ?? [], true)
                 || $this->author_visibility === 'force_shown'
-        );
+        )->values();
+    }
+
+    public function visibleColumnist(): ?Author
+    {
+        return $this->shouldExposeColumnistInPublication() ? $this->columnist : null;
+    }
+
+    private function authorsForSearchIndex(): \Illuminate\Support\Collection
+    {
+        return $this->visibleAuthors();
     }
 
     private function columnistNameForSearchIndex(): string
     {
-        if (!$this->shouldExposeColumnistInPublication()) {
-            return '';
-        }
-
-        return $this->columnist?->fullname ?? '';
+        return $this->visibleColumnist()?->fullname ?? '';
     }
 
     /** См. PostResource::shouldShowAuthors */
