@@ -147,24 +147,49 @@ class Author extends Model {
     }
 
     public function opinions() {
-        return $this
+        $relation = $this
             ->hasMany(Post::class, 'columnist_id', 'id')
             ->where('language_code', $this->language_code)
             ->where('type', PostTypes::OPINION)
             ->where('status', Post::STATUS_PUBLISHED)
-            ->inVisibleCategories()
+            ->inVisibleCategories();
+
+        return $this
+            ->whereAuthorNameVisible($relation)
             ->orderBy('published_at', 'desc')
             ->limit(36);
     }
 
     public function notOpinions() {
-        return $this
+        $relation = $this
             ->posts()
             ->inVisibleCategories()
             ->whereNot('type', PostTypes::OPINION)
-            ->where('status', Post::STATUS_PUBLISHED)
+            ->where('status', Post::STATUS_PUBLISHED);
+
+        return $this
+            ->whereAuthorNameVisible($relation)
             ->orderBy('published_at', 'desc')
             ->limit(36);
+    }
+
+    private function whereAuthorNameVisible($relation)
+    {
+        $hiddenTypes = array_values(array_filter((array) ($this->post_types_with_hidden_author_name ?? [])));
+
+        return $relation->where(function ($query) use ($hiddenTypes) {
+            $query->where('posts.author_visibility', 'force_shown')
+                ->orWhere(function ($query) use ($hiddenTypes) {
+                    $query->where(function ($query) {
+                        $query->whereNull('posts.author_visibility')
+                            ->orWhere('posts.author_visibility', '!=', 'force_hidden');
+                    });
+
+                    if ($hiddenTypes !== []) {
+                        $query->whereNotIn('posts.type', $hiddenTypes);
+                    }
+                });
+        });
     }
 
     public static function getAuthorsByPostType($languageCode, $postTypes = [PostTypes::ARTICLE, PostTypes::ONLINE, PostTypes::NEWS, PostTypes::OPINION]) {
