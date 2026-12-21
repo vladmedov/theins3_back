@@ -164,9 +164,11 @@ abstract class Post extends Resource
 
         $isDraft = $this->exists && $this->status === 'draft';
         $previewHref = null;
-        if ($postUrl && $isDraft) {
+        if ($postUrl) {
             $previewHref = route('nova.post-preview', ['post' => $this->resource->getKey()]);
-            $postUrl .= (str_contains($postUrl, '?') ? '&' : '?').'preview=1';
+            if ($isDraft) {
+                $postUrl .= (str_contains($postUrl, '?') ? '&' : '?').'preview=1';
+            }
         }
 
         $urlBlock = null;

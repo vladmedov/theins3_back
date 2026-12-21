@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use Illuminate\Routing\Controller;
 
 use App\Models\Post;
+use App\Models\User;
 use App\Enums\PostTypes;
 use App\Http\Resources\PostResource;
+use App\Services\EditorDraftAccess;
 use App\Services\PostPreviewTokenService;
 
 class PostController extends Controller
@@ -38,9 +40,9 @@ class PostController extends Controller
     }
 
     /**
-     * Exchange one-time preview_code for an access_token.
+     * Exchange one-time dashboard_code for an editor-session access_token.
      */
-    public function exchangePostPreview($language_code, PostPreviewTokenService $previewTokens)
+    public function exchangeDashboard($language_code, PostPreviewTokenService $previewTokens)
     {
         $code = request()->query('code');
         if (!$code) {
@@ -52,8 +54,7 @@ class PostController extends Controller
             abort(404);
         }
 
-        $post = Post::with('category')->find($exchanged['post_id']);
-        if (!$post || $post->language_code !== $language_code || $post->status !== Post::STATUS_DRAFT) {
+        if ($exchanged['language_code'] !== $language_code) {
             abort(404);
         }
 
@@ -61,7 +62,7 @@ class PostController extends Controller
             ->json([
                 'ok' => true,
                 'access_token' => $exchanged['token'],
-                'path' => $post->getPath(),
+                'path' => $exchanged['path'],
                 'expires_in' => $exchanged['expires_in'],
             ])
             ->header('Cache-Control', 'private, no-store')
@@ -69,18 +70,67 @@ class PostController extends Controller
     }
 
     /**
-     * Preview a draft post via X-Post-Preview-Token header.
-     * Same lookup as getPost, but draft-only and gated by token post_id.
+     * Draft posts available under the editor-session token (category-card shape).
      */
-    public function getPostPreview($language_code, $category_slug, $slug, PostPreviewTokenService $previewTokens)
-    {
+    public function getEditorDrafts(
+        $language_code,
+        PostPreviewTokenService $previewTokens,
+        EditorDraftAccess $draftAccess
+    ) {
+        $token = request()->header('X-Post-Preview-Token');
+        if (!$token) {
+            abort(401);
+        }
+
+        $session = $previewTokens->validateAccessToken($token);
+        if (!$session || $session['language_code'] !== $language_code) {
+            abort(401);
+        }
+
+        $user = User::find($session['user_id']);
+        if (!$user) {
+            abort(401);
+        }
+
+        $query = Post
+            ::with(['category', 'authors', 'columnist'])
+            ->where('language_code', $language_code)
+            ->where('status', Post::STATUS_DRAFT);
+
+        $draftAccess->constrainDraftsQuery($query, $user);
+
+        $posts = $query
+            ->orderByRaw('published_at DESC NULLS LAST')
+            ->paginate(36);
+
+        return PostResource::collection($posts)
+            ->response()
+            ->header('Cache-Control', 'private, no-store')
+            ->header('X-Robots-Tag', 'noindex');
+    }
+
+    /**
+     * Preview a draft post via X-Post-Preview-Token header (editor session).
+     */
+    public function getPostPreview(
+        $language_code,
+        $category_slug,
+        $slug,
+        PostPreviewTokenService $previewTokens,
+        EditorDraftAccess $draftAccess
+    ) {
         $token = request()->header('X-Post-Preview-Token');
         if (!$token) {
             abort(404);
         }
 
-        $tokenPostId = $previewTokens->validateAccessToken($token);
-        if (!$tokenPostId) {
+        $session = $previewTokens->validateAccessToken($token);
+        if (!$session || $session['language_code'] !== $language_code) {
+            abort(404);
+        }
+
+        $user = User::find($session['user_id']);
+        if (!$user) {
             abort(404);
         }
 
@@ -95,13 +145,14 @@ class PostController extends Controller
                 'tags',
                 'authors',
                 'columnist',
+                'owners',
             ])
             ->where('slug', $slug)
             ->where('language_code', $language_code)
             ->where('status', Post::STATUS_DRAFT)
             ->firstOrFail();
 
-        if ((int) $post->id !== (int) $tokenPostId) {
+        if (!$draftAccess->userCanPreviewDraft($user, $post, $language_code)) {
             abort(404);
         }
 

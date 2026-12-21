@@ -14,20 +14,27 @@ class PostPreviewTokenService
     public const TYPE_EXCHANGE = 'exchange';
     public const TYPE_ACCESS = 'access';
 
+    public const SCOPE_EDITOR_SESSION = 'editor_session';
+
     public const EXCHANGE_TTL_SECONDS = 5;
-    public const ACCESS_TTL_MINUTES = 60;
+    public const ACCESS_TTL_MINUTES = 240;
 
     /**
-     * One-time exchange JWT. Valid for 5 seconds (Redis + exp).
+     * One-time exchange JWT for an editor session (all drafts in scope).
      * $ip is stored for audit only (Nova click IP), not validated later.
      */
-    public function createExchangeCode(Post $post, int $userId, string $ip): string
-    {
+    public function createEditorExchangeCode(
+        int $userId,
+        string $languageCode,
+        string $defaultPath,
+        string $ip
+    ): string {
         $ttl = self::EXCHANGE_TTL_SECONDS;
         $token = $this->mintJwt([
             'typ' => self::TYPE_EXCHANGE,
-            'post_id' => (int) $post->id,
+            'scope' => self::SCOPE_EDITOR_SESSION,
             'user_id' => $userId,
+            'language_code' => $languageCode,
             'ip' => $ip,
             'jti' => Str::random(32),
             'iat' => time(),
@@ -35,8 +42,10 @@ class PostPreviewTokenService
         ]);
 
         Cache::put($this->cacheKey(self::EXCHANGE_PREFIX, $token), [
-            'post_id' => (int) $post->id,
+            'scope' => self::SCOPE_EDITOR_SESSION,
             'user_id' => $userId,
+            'language_code' => $languageCode,
+            'default_path' => $defaultPath,
             'ip' => $ip,
         ], now()->addSeconds($ttl));
 
@@ -44,9 +53,30 @@ class PostPreviewTokenService
     }
 
     /**
+     * One-time exchange JWT for a post preview entry point.
+     * Session-scoped (all drafts); default_path points at the post.
+     */
+    public function createExchangeCode(Post $post, int $userId, string $ip): string
+    {
+        $post->loadMissing('category', 'columnist');
+
+        $path = $post->getPath();
+        if ($post->status === Post::STATUS_DRAFT) {
+            $path .= (str_contains($path, '?') ? '&' : '?').'preview=1';
+        }
+
+        return $this->createEditorExchangeCode(
+            $userId,
+            (string) $post->language_code,
+            $path,
+            $ip
+        );
+    }
+
+    /**
      * Burn exchange JWT and issue access JWT. Returns null on failure.
      *
-     * @return array{token: string, post_id: int, expires_in: int}|null
+     * @return array{token: string, user_id: int, language_code: string, path: string, expires_in: int}|null
      */
     public function exchangeCode(string $code): ?array
     {
@@ -57,18 +87,26 @@ class PostPreviewTokenService
 
         $key = $this->cacheKey(self::EXCHANGE_PREFIX, $code);
         $payload = Cache::get($key);
-        if (!is_array($payload) || empty($payload['post_id'])) {
+        if (!is_array($payload) || empty($payload['user_id']) || empty($payload['language_code'])) {
+            return null;
+        }
+        if (($payload['scope'] ?? null) !== self::SCOPE_EDITOR_SESSION) {
             return null;
         }
 
         Cache::forget($key);
 
+        $userId = (int) $payload['user_id'];
+        $languageCode = (string) $payload['language_code'];
+        $defaultPath = (string) ($payload['default_path'] ?? $this->mainPagePath($languageCode));
         $ip = (string) ($payload['ip'] ?? '');
         $expiresIn = self::ACCESS_TTL_MINUTES * 60;
+
         $token = $this->mintJwt([
             'typ' => self::TYPE_ACCESS,
-            'post_id' => (int) $payload['post_id'],
-            'user_id' => (int) ($payload['user_id'] ?? 0),
+            'scope' => self::SCOPE_EDITOR_SESSION,
+            'user_id' => $userId,
+            'language_code' => $languageCode,
             'ip' => $ip,
             'jti' => Str::random(32),
             'iat' => time(),
@@ -76,22 +114,27 @@ class PostPreviewTokenService
         ]);
 
         Cache::put($this->cacheKey(self::ACCESS_PREFIX, $token), [
-            'post_id' => (int) $payload['post_id'],
-            'user_id' => (int) ($payload['user_id'] ?? 0),
+            'scope' => self::SCOPE_EDITOR_SESSION,
+            'user_id' => $userId,
+            'language_code' => $languageCode,
             'ip' => $ip,
         ], now()->addMinutes(self::ACCESS_TTL_MINUTES));
 
         return [
             'token' => $token,
-            'post_id' => (int) $payload['post_id'],
+            'user_id' => $userId,
+            'language_code' => $languageCode,
+            'path' => $defaultPath,
             'expires_in' => $expiresIn,
         ];
     }
 
     /**
-     * Validate access JWT via Redis (+ signature/exp). Return post id or null.
+     * Validate access JWT via Redis (+ signature/exp).
+     *
+     * @return array{user_id: int, language_code: string}|null
      */
-    public function validateAccessToken(string $token): ?int
+    public function validateAccessToken(string $token): ?array
     {
         $claims = $this->parseAndVerifyJwt($token);
         if (!$claims || ($claims['typ'] ?? null) !== self::TYPE_ACCESS) {
@@ -99,11 +142,22 @@ class PostPreviewTokenService
         }
 
         $payload = Cache::get($this->cacheKey(self::ACCESS_PREFIX, $token));
-        if (!is_array($payload) || empty($payload['post_id'])) {
+        if (!is_array($payload) || empty($payload['user_id']) || empty($payload['language_code'])) {
+            return null;
+        }
+        if (($payload['scope'] ?? null) !== self::SCOPE_EDITOR_SESSION) {
             return null;
         }
 
-        return (int) $payload['post_id'];
+        return [
+            'user_id' => (int) $payload['user_id'],
+            'language_code' => (string) $payload['language_code'],
+        ];
+    }
+
+    public function mainPagePath(string $languageCode): string
+    {
+        return $languageCode === 'ru' ? '/' : '/'.$languageCode;
     }
 
     /**

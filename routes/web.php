@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Nova\DashboardPreviewController;
 use App\Http\Controllers\Nova\PostPreviewController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -18,6 +19,8 @@ Route::get('/set-locale/{locale}', function (Request $request, string $locale) {
 Route::middleware(['auth'])
     ->prefix(rtrim(config('nova.path'), '/'))
     ->group(function () {
+        Route::get('dashboard-preview', [DashboardPreviewController::class, 'redirect'])
+            ->name('nova.dashboard-preview');
         Route::get('post-preview/{post}', [PostPreviewController::class, 'redirect'])
             ->name('nova.post-preview');
     });

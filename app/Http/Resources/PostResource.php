@@ -34,7 +34,7 @@ class PostResource extends JsonResource
         return [
             'id' => $this->id,
             'type' => $this->type,
-            'path' => $this->getPath(),
+            'path' => $this->pathForResponse(),
             'published_at' => $this->published_at,
             'category' => $this->whenLoaded('category', function () use ($request) {
                 return (new CategoryResource($this->category))->toArray($request);
@@ -200,6 +200,16 @@ class PostResource extends JsonResource
             $this->getPopularWidget($this->language_code),
             $this->getSubscribeWidget(),
         ];
+    }
+
+    private function pathForResponse(): string
+    {
+        $path = $this->getPath();
+        if ($this->status === Post::STATUS_DRAFT) {
+            $path .= (str_contains($path, '?') ? '&' : '?').'preview=1';
+        }
+
+        return $path;
     }
 
     private function getPath()

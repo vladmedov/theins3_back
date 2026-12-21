@@ -3,46 +3,45 @@
 namespace App\Http\Controllers\Nova;
 
 use App\Models\Post;
+use App\Services\EditorDraftAccess;
 use App\Services\PostPreviewTokenService;
+use App\Support\EditorEnterUrl;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 
 class PostPreviewController extends Controller
 {
-    public function redirect(Request $request, Post $post, PostPreviewTokenService $previewTokens): RedirectResponse
-    {
+    public function redirect(
+        Request $request,
+        Post $post,
+        PostPreviewTokenService $previewTokens,
+        EditorDraftAccess $draftAccess
+    ): RedirectResponse {
         $user = $request->user();
         if (!$user) {
             abort(403);
         }
 
-        if ($post->status !== Post::STATUS_DRAFT) {
-            abort(404);
-        }
+        $post->loadMissing('category', 'columnist', 'owners');
 
-        $hasAccess = $user->isAdmin()
-            || $user->isEditor()
-            || $post->isOwner($user->id);
-        if (!$hasAccess) {
+        if (!$draftAccess->userCanOpenPost($user, $post, (string) $post->language_code)) {
             abort(403);
         }
 
-        $post->loadMissing('category', 'columnist');
         if (!$post->category) {
             abort(404);
         }
 
-        $code = $previewTokens->createExchangeCode($post, (int) $user->id, $request->ip());
+        $code = $previewTokens->createExchangeCode($post, (int) $user->id, (string) $request->ip());
 
-        $baseUrl = $post->language_code === 'ru'
-            ? config('app.ru_edition_host')
-            : config('app.en_edition_host');
+        $redirect = $post->getPath();
+        if ($post->status === Post::STATUS_DRAFT) {
+            $redirect .= (str_contains($redirect, '?') ? '&' : '?').'preview=1';
+        }
 
-        $target = rtrim((string) $baseUrl, '/').$post->getPath();
-        $separator = str_contains($target, '?') ? '&' : '?';
-        $target .= $separator.http_build_query(['preview_code' => $code]);
-
-        return redirect()->away($target);
+        return redirect()->away(
+            EditorEnterUrl::make((string) $post->language_code, $code, $redirect)
+        );
     }
 }
